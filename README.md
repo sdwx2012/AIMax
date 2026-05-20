@@ -125,7 +125,7 @@ AIMax 是一款基于 .NET 8.0 WinForms 开发的 Windows 桌面应用，旨在�
 
 ```bash
 # 克隆仓库
-git clone https://github.com/your-username/AIMax.git
+git clone https://github.com/sdwx2012/AIMax.git
 cd AIMax
 
 # 还原依赖
