@@ -4,23 +4,62 @@
 
 ### 已完成工作
 
-#### 1. 桌面应用安装流程优化
-- Cursor、Claude Code App、Codex Code App 等桌面应用优先使用命令行安装。
-- Cursor 安装顺序调整为：winget 安装失败后尝试直接下载，下载失败后打开官网。
-- Claude Code App、Codex Code App 在命令行安装失败后回退到官网页面。
-- `InstallWithWingetAsync` 只返回命令行安装结果，回退策略由调用方统一决定。
+#### 1. UI 优化与实时日志接入
+- **日志页实时刷新**：安装/卸载/配置操作等日志实时写入数据库并同步到日志页。
+- **历史日志回放**：启动时加载最近 300 条日志，不再只显示本次运行内存文本。
+- **安装进度日志**：安装进度写入日志页，对下载进度做了去重，避免刷屏。
+- **主界面自适应布局**：
+  - 默认窗口更大（1100x700），最小尺寸 980x640。
+  - 列表、按钮、状态栏随窗口尺寸自动调整。
+  - 工具、配置、插件、模型、Skill 页面布局更紧凑。
+- **日志服务增强**：
+  - 新增 `LogEntry` 数据结构。
+  - 新增 `LogWritten` 事件，支持订阅实时日志。
+  - 新增 `GetRecentLogs()` 方法，支持历史日志回放。
+  - 旧数据兼容：字段为空时安全处理。
 
-#### 2. Claude Code 配置切换
-- 新增 Claude Code 配置切换能力，可在程序内维护多套 Base URL、API Key、Auth Token 与模型配置。
-- 切换配置时同步写入用户级环境变量与当前进程环境变量。
-- API Key 与 Auth Token 复用现有加密能力保存。
-- 主界面新增“Claude Code切换”标签页，支持保存配置与一键切换。
+#### 2. 日志服务重构
+- 新增 `LogEntry` 类型，封装日志记录字段。
+- 新增 `LogEntryWrittenEventArgs` 事件参数。
+- 新增 `LogWritten` 事件，供界面订阅实时日志。
+- 新增 `GetRecentLogs(int limit)` 方法，支持历史日志回放。
+- 旧数据兼容：字段为空时安全处理。
 
-#### 3. 关于窗口优化
+#### 3. 主界面增强
+- 新增 `OnLogWritten` 事件处理器，订阅日志服务实时日志。
+- 新增 `LoadRecentLogs()` 方法，启动时加载历史日志。
+- 新增 `AppendLog(LogEntry)` 重载，支持直接追加日志条目。
+- 新增 `FormatLogEntry()` 方法，格式化日志输出。
+- 新增 `ConfigureUiLayout()` 方法，主界面自适应布局。
+- 新增 `ConfigureToolsLayout()`、`ConfigureConfigLayout()`、`ConfigurePluginLayout()`、`ConfigureModelManagementLayout()`、`ConfigureSkillManagementLayout()` 等布局方法。
+- 新增 `_lastInstallProgressLog` 字段，避免安装进度刷屏。
+
+#### 4. Skill 管理
+- 新增 `SkillInstallService.cs`，支持从 GitHub 搜索并安装 Skill。
+- 新增 `Skill管理` 标签页，支持在线搜索、安装、打开仓库/目录。
+- 支持按 GitHub Star 数排序，默认关键词 `ai agent skill`。
+
+#### 5. 模型管理
+- 新增 `模型管理` 标签页，支持新增、编辑、删除、测试模型配置。
+- 编辑窗口支持保存、保存并测试。
+- 改名时保留覆盖原配置关系。
+
+#### 6. Claude Code 功能页删除
+- 删除 `Claude Code切换` 标签页/入口/主界面相关代码。
+- 删除 `ClaudeCodeSwitchService.cs`。
+- 确认无残留引用。
+
+#### 7. 关于窗口优化
 - “关于 AIMax”由简单提示改为独立窗口。
 - 关于窗口支持展示 QQ 群二维码图片，图片路径为 `Assets\qq-group.png`。
 - 增加更温和的 QQ 群交流提示：欢迎用户交流使用心得、反馈建议，并共同完善 AIMax。
 - 项目已配置 `Assets` 目录内容复制到输出目录，便于后续替换或更新群二维码图片。
+
+#### 8. 桌面应用安装流程优化
+- Cursor、Claude Code App、Codex Code App 等桌面应用优先使用命令行安装。
+- Cursor 安装顺序调整为：winget 安装失败后尝试直接下载，下载失败后打开官网。
+- Claude Code App、Codex Code App 在命令行安装失败后回退到官网页面。
+- `InstallWithWingetAsync` 只返回命令行安装结果，回退策略由调用方统一决定。
 
 ---
 

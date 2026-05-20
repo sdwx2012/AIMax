@@ -18,16 +18,19 @@ namespace AIMax.Forms
         private readonly ThemeService _themeService;
         private readonly PluginService _pluginService;
         private readonly UpdateService _updateService;
-        private readonly ClaudeCodeSwitchService _claudeCodeSwitchService;
         private readonly ModelProfileService _modelProfileService;
+        private readonly SkillInstallService _skillInstallService;
 
         private List<InstalledTool> _installedTools = new();
         private List<ToolInfo> _supportedTools = new();
         private ListView? _listViewModelProfiles;
         private Label? _lblModelProfilesStatus;
-        private DataGridView? _dgvClaudeProfiles;
-        private ComboBox? _cmbClaudeProfiles;
-        private Label? _lblClaudeSwitchStatus;
+        private TextBox? _txtSkillSearchKeyword;
+        private ListView? _listViewSkillResults;
+        private Label? _lblSkillStatus;
+        private Button? _btnSearchSkills;
+        private Button? _btnInstallSkill;
+        private string _lastInstallProgressLog = string.Empty;
 
         public MainForm()
         {
@@ -43,8 +46,8 @@ namespace AIMax.Forms
             _themeService = new ThemeService(_configService);
             _pluginService = new PluginService(_dbManager, _logService);
             _updateService = new UpdateService(_logService, _configService);
-            _claudeCodeSwitchService = new ClaudeCodeSwitchService(_configService, _logService, _apiKeyService);
             _modelProfileService = new ModelProfileService(_configService, _apiKeyService, _logService);
+            _skillInstallService = new SkillInstallService(_configService, _logService);
 
             InitializeComponent();
             InitializeForm();
@@ -54,6 +57,7 @@ namespace AIMax.Forms
         {
             // 绑定事件
             _toolInstallManager.InstallProgressChanged += OnInstallProgressChanged;
+            _logService.LogWritten += OnLogWritten;
             btnInstall.Click += BtnInstall_Click;
             btnUninstall.Click += BtnUninstall_Click;
             btnRefresh.Click += BtnRefresh_Click;
@@ -74,16 +78,17 @@ namespace AIMax.Forms
             btnPluginDisable.Click += BtnPluginDisable_Click;
             btnPluginRefresh.Click += BtnPluginRefresh_Click;
 
-            InitializeClaudeCodeSwitchPage();
             InitializeModelManagementPage();
+            InitializeSkillManagementPage();
+            ConfigureUiLayout();
 
             // 加载数据
             LoadTools();
             LoadConfigs();
             LoadPlugins();
-            LoadClaudeCodeProfiles();
             LoadModelProfiles();
             LoadThemeSetting();
+            LoadRecentLogs();
 
             // 应用主题
             var theme = _configService.GetConfig("Theme", "跟随系统");
@@ -94,6 +99,179 @@ namespace AIMax.Forms
 
             // 启动后自动检查更新（后台，不阻塞UI）
             _ = AutoCheckUpdatesAsync();
+        }
+
+        private void ConfigureUiLayout()
+        {
+            StartPosition = FormStartPosition.CenterScreen;
+            MinimumSize = new Size(980, 640);
+            ClientSize = new Size(1100, 700);
+            Font = new Font("Microsoft YaHei UI", 9F, FontStyle.Regular, GraphicsUnit.Point);
+
+            tabControl.Padding = new Point(12, 5);
+            txtLog.BackColor = Color.FromArgb(250, 250, 250);
+            txtLog.BorderStyle = BorderStyle.FixedSingle;
+
+            ConfigureResponsiveLayout();
+            Resize += (_, _) => ConfigureResponsiveLayout();
+        }
+
+        private void ConfigureResponsiveLayout()
+        {
+            ConfigureToolsLayout();
+            ConfigureConfigLayout();
+            ConfigurePluginLayout();
+            ConfigureModelManagementLayout();
+            ConfigureSkillManagementLayout();
+        }
+
+        private static int ContentWidth(Control parent) => Math.Max(320, parent.ClientSize.Width - 32);
+
+        private static int ContentHeight(Control parent) => Math.Max(260, parent.ClientSize.Height - 32);
+
+        private void ConfigureToolsLayout()
+        {
+            var width = ContentWidth(tabPageTools);
+            var height = ContentHeight(tabPageTools);
+            var listHeight = Math.Max(280, height - 150);
+            var bottomY = tabPageTools.ClientSize.Height - 42;
+
+            chkSelectAll.Location = new Point(16, 14);
+            listViewTools.Location = new Point(16, 42);
+            listViewTools.Size = new Size(width, listHeight);
+            progressBarInstall.Location = new Point(16, listViewTools.Bottom + 10);
+            progressBarInstall.Size = new Size(width, 20);
+            lblStatus.Location = new Point(16, progressBarInstall.Bottom + 6);
+            lblStatus.Size = new Size(width, 24);
+
+            btnInstall.Location = new Point(16, bottomY);
+            btnUninstall.Location = new Point(124, bottomY);
+            btnRefresh.Location = new Point(232, bottomY);
+            btnBatchInstall.Location = new Point(364, bottomY);
+            btnBatchUninstall.Location = new Point(482, bottomY);
+
+            columnHeaderPath.Width = Math.Max(420, width - 350);
+        }
+
+        private void ConfigureConfigLayout()
+        {
+            var width = ContentWidth(panelConfig);
+            var height = ContentHeight(panelConfig);
+            dgvConfigs.Location = new Point(16, 16);
+            dgvConfigs.Size = new Size(width, Math.Max(280, height - 80));
+            dgvConfigs.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            dgvConfigs.RowHeadersVisible = false;
+            dgvConfigs.BackgroundColor = Color.White;
+
+            var bottomY = panelConfig.ClientSize.Height - 42;
+            btnSaveConfig.Location = new Point(16, bottomY);
+            btnTestConnection.Location = new Point(124, bottomY);
+            cmbTheme.Location = new Point(panelConfig.ClientSize.Width - 150, bottomY + 2);
+            lblTheme.Location = new Point(cmbTheme.Left - 56, bottomY + 5);
+        }
+
+        private void ConfigurePluginLayout()
+        {
+            var width = ContentWidth(tabPagePlugins);
+            var height = ContentHeight(tabPagePlugins);
+            listViewPlugins.Location = new Point(16, 16);
+            listViewPlugins.Size = new Size(width, Math.Max(280, height - 78));
+            colPluginPath.Width = Math.Max(380, width - 490);
+
+            var bottomY = tabPagePlugins.ClientSize.Height - 42;
+            btnPluginInstall.Location = new Point(16, bottomY);
+            btnPluginUninstall.Location = new Point(124, bottomY);
+            btnPluginEnable.Location = new Point(232, bottomY);
+            btnPluginDisable.Location = new Point(340, bottomY);
+            btnPluginRefresh.Location = new Point(448, bottomY);
+            lblPluginStatus.Location = new Point(570, bottomY + 5);
+            lblPluginStatus.Size = new Size(Math.Max(240, tabPagePlugins.ClientSize.Width - 590), 22);
+        }
+
+        private void ConfigureModelManagementLayout()
+        {
+            if (_listViewModelProfiles == null || _lblModelProfilesStatus == null)
+            {
+                return;
+            }
+
+            var page = _listViewModelProfiles.Parent;
+            if (page == null)
+            {
+                return;
+            }
+
+            var width = ContentWidth(page);
+            var height = ContentHeight(page);
+            var hint = page.Controls.Cast<Control>().FirstOrDefault(control => control is Label && control.Name != "lblModelProfilesStatus");
+            if (hint != null)
+            {
+                hint.Location = new Point(16, 14);
+                hint.Size = new Size(width, 34);
+            }
+
+            _listViewModelProfiles.Location = new Point(16, 58);
+            _listViewModelProfiles.Size = new Size(width, Math.Max(280, height - 140));
+            _listViewModelProfiles.Columns[3].Width = Math.Max(220, width - 730);
+
+            var bottomY = page.ClientSize.Height - 74;
+            var buttons = page.Controls.OfType<Button>().OrderBy(button => button.Left).ToList();
+            for (var index = 0; index < buttons.Count; index++)
+            {
+                buttons[index].Location = new Point(16 + index * 96, bottomY);
+                buttons[index].Size = new Size(88, 28);
+            }
+
+            _lblModelProfilesStatus.Location = new Point(16, page.ClientSize.Height - 36);
+            _lblModelProfilesStatus.Size = new Size(width, 24);
+        }
+
+        private void ConfigureSkillManagementLayout()
+        {
+            if (_listViewSkillResults == null || _lblSkillStatus == null || _txtSkillSearchKeyword == null)
+            {
+                return;
+            }
+
+            var page = _listViewSkillResults.Parent;
+            if (page == null)
+            {
+                return;
+            }
+
+            var width = ContentWidth(page);
+            var height = ContentHeight(page);
+            foreach (var label in page.Controls.OfType<Label>())
+            {
+                if (label == _lblSkillStatus)
+                {
+                    continue;
+                }
+
+                if (label.Text.StartsWith("从 GitHub", StringComparison.OrdinalIgnoreCase))
+                {
+                    label.Location = new Point(16, 14);
+                    label.Size = new Size(width, 34);
+                }
+            }
+
+            _txtSkillSearchKeyword.Location = new Point(86, 58);
+            _txtSkillSearchKeyword.Size = new Size(Math.Min(440, Math.Max(260, width - 540)), 26);
+
+            var nextX = _txtSkillSearchKeyword.Right + 10;
+            foreach (var button in page.Controls.OfType<Button>().OrderBy(button => button.Left))
+            {
+                button.Location = new Point(nextX, 56);
+                button.Height = 28;
+                nextX = button.Right + 8;
+            }
+
+            _listViewSkillResults.Location = new Point(16, 98);
+            _listViewSkillResults.Size = new Size(width, Math.Max(280, height - 150));
+            _listViewSkillResults.Columns[3].Width = Math.Max(420, width - 450);
+
+            _lblSkillStatus.Location = new Point(16, page.ClientSize.Height - 48);
+            _lblSkillStatus.Size = new Size(width, 36);
         }
 
         #region 工具管理
@@ -245,6 +423,14 @@ namespace AIMax.Forms
 
             progressBarInstall.Value = Math.Min(e.Progress, 100);
             lblStatus.Text = e.Status;
+
+            var progressLog = $"安装进度 {Math.Min(e.Progress, 100)}%：{e.Status}";
+            var progressKey = e.Status == "正在下载..." ? e.Status : progressLog;
+            if (_lastInstallProgressLog != progressKey)
+            {
+                _lastInstallProgressLog = progressKey;
+                _logService.Info(progressLog, "InstallProgress");
+            }
         }
 
         #endregion
@@ -604,16 +790,47 @@ namespace AIMax.Forms
 
         #region 日志
 
-        public void AppendLog(string level, string message)
+        private void LoadRecentLogs()
+        {
+            txtLog.Clear();
+
+            foreach (var entry in _logService.GetRecentLogs())
+            {
+                AppendLog(entry);
+            }
+        }
+
+        private void OnLogWritten(object? sender, LogEntryWrittenEventArgs e)
+        {
+            AppendLog(e.Entry);
+        }
+
+        private void AppendLog(LogEntry entry)
         {
             if (InvokeRequired)
             {
-                Invoke(new Action(() => AppendLog(level, message)));
+                Invoke(new Action(() => AppendLog(entry)));
                 return;
             }
 
-            var timestamp = DateTime.Now.ToString("HH:mm:ss");
-            var prefix = level switch
+            txtLog.AppendText(FormatLogEntry(entry));
+            txtLog.SelectionStart = txtLog.TextLength;
+            txtLog.ScrollToCaret();
+        }
+
+        public void AppendLog(string level, string message)
+        {
+            AppendLog(new LogEntry
+            {
+                Timestamp = DateTime.Now,
+                Level = level,
+                Message = message
+            });
+        }
+
+        private static string FormatLogEntry(LogEntry entry)
+        {
+            var prefix = entry.Level switch
             {
                 "Error" => "[ERR]",
                 "Warning" => "[WRN]",
@@ -621,7 +838,8 @@ namespace AIMax.Forms
                 _ => "[INF]"
             };
 
-            txtLog.AppendText($"[{timestamp}] {prefix} {message}{Environment.NewLine}");
+            var source = string.IsNullOrWhiteSpace(entry.Source) ? string.Empty : $" [{entry.Source}]";
+            return $"[{entry.Timestamp:yyyy-MM-dd HH:mm:ss}] {prefix}{source} {entry.Message}{Environment.NewLine}";
         }
 
         #endregion
@@ -800,238 +1018,6 @@ namespace AIMax.Forms
             catch (Exception ex)
             {
                 _logService.Error($"自动检查更新失败: {ex.Message}", "MainForm");
-            }
-        }
-
-        #endregion
-
-        #region Claude Code切换
-
-        private void InitializeClaudeCodeSwitchPage()
-        {
-            var tabPageClaudeSwitch = new TabPage
-            {
-                Name = "tabPageClaudeSwitch",
-                Text = "Claude Code切换",
-                UseVisualStyleBackColor = true
-            };
-
-            var lblHint = new Label
-            {
-                Location = new Point(12, 12),
-                Size = new Size(868, 36),
-                Text = "管理多套 Claude Code 配置。切换后会写入用户级环境变量，新打开的终端和 Claude Code 进程会使用当前配置。"
-            };
-
-            _dgvClaudeProfiles = new DataGridView
-            {
-                AllowUserToAddRows = true,
-                AllowUserToDeleteRows = true,
-                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.AutoSize,
-                Location = new Point(12, 54),
-                Name = "dgvClaudeProfiles",
-                Size = new Size(868, 350),
-                TabIndex = 0
-            };
-
-            _dgvClaudeProfiles.Columns.AddRange(new DataGridViewColumn[]
-            {
-                new DataGridViewTextBoxColumn { HeaderText = "配置名", Name = "colClaudeName", Width = 120 },
-                new DataGridViewTextBoxColumn { HeaderText = "Base URL", Name = "colClaudeBaseUrl", Width = 180 },
-                new DataGridViewTextBoxColumn { HeaderText = "API Key", Name = "colClaudeApiKey", Width = 160 },
-                new DataGridViewTextBoxColumn { HeaderText = "Auth Token", Name = "colClaudeAuthToken", Width = 160 },
-                new DataGridViewTextBoxColumn { HeaderText = "主模型", Name = "colClaudeModel", Width = 120 },
-                new DataGridViewTextBoxColumn { HeaderText = "快速模型", Name = "colClaudeSmallFastModel", Width = 120 },
-                new DataGridViewTextBoxColumn { HeaderText = "说明", Name = "colClaudeDescription", Width = 180 }
-            });
-
-            var btnSaveClaudeProfiles = new Button
-            {
-                Location = new Point(12, 424),
-                Name = "btnSaveClaudeProfiles",
-                Size = new Size(100, 26),
-                Text = "保存配置",
-                UseVisualStyleBackColor = true
-            };
-            btnSaveClaudeProfiles.Click += BtnSaveClaudeProfiles_Click;
-
-            var lblActive = new Label
-            {
-                Location = new Point(132, 429),
-                Size = new Size(70, 20),
-                Text = "当前配置:"
-            };
-
-            _cmbClaudeProfiles = new ComboBox
-            {
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Location = new Point(204, 426),
-                Name = "cmbClaudeProfiles",
-                Size = new Size(220, 23),
-                TabIndex = 1
-            };
-
-            var btnApplyClaudeProfile = new Button
-            {
-                Location = new Point(436, 424),
-                Name = "btnApplyClaudeProfile",
-                Size = new Size(100, 26),
-                Text = "切换配置",
-                UseVisualStyleBackColor = true
-            };
-            btnApplyClaudeProfile.Click += BtnApplyClaudeProfile_Click;
-
-            _lblClaudeSwitchStatus = new Label
-            {
-                Location = new Point(12, 462),
-                Name = "lblClaudeSwitchStatus",
-                Size = new Size(868, 24),
-                Text = "就绪"
-            };
-
-            tabPageClaudeSwitch.Controls.Add(lblHint);
-            tabPageClaudeSwitch.Controls.Add(_dgvClaudeProfiles);
-            tabPageClaudeSwitch.Controls.Add(btnSaveClaudeProfiles);
-            tabPageClaudeSwitch.Controls.Add(lblActive);
-            tabPageClaudeSwitch.Controls.Add(_cmbClaudeProfiles);
-            tabPageClaudeSwitch.Controls.Add(btnApplyClaudeProfile);
-            tabPageClaudeSwitch.Controls.Add(_lblClaudeSwitchStatus);
-            tabControl.Controls.Add(tabPageClaudeSwitch);
-        }
-
-        private void LoadClaudeCodeProfiles()
-        {
-            if (_dgvClaudeProfiles == null || _cmbClaudeProfiles == null || _lblClaudeSwitchStatus == null)
-            {
-                return;
-            }
-
-            _dgvClaudeProfiles.Rows.Clear();
-            var profiles = _claudeCodeSwitchService.GetProfiles();
-            foreach (var profile in profiles)
-            {
-                _dgvClaudeProfiles.Rows.Add(
-                    profile.Name,
-                    profile.BaseUrl,
-                    profile.ApiKey,
-                    profile.AuthToken,
-                    profile.Model,
-                    profile.SmallFastModel,
-                    profile.Description);
-            }
-
-            var activeProfile = _claudeCodeSwitchService.GetActiveProfileName();
-            _cmbClaudeProfiles.Items.Clear();
-            foreach (var profile in profiles)
-            {
-                _cmbClaudeProfiles.Items.Add(profile.Name);
-            }
-
-            if (!string.IsNullOrWhiteSpace(activeProfile) && _cmbClaudeProfiles.Items.Contains(activeProfile))
-            {
-                _cmbClaudeProfiles.SelectedItem = activeProfile;
-                _lblClaudeSwitchStatus.Text = $"当前配置: {activeProfile}";
-            }
-            else if (_cmbClaudeProfiles.Items.Count > 0)
-            {
-                _cmbClaudeProfiles.SelectedIndex = 0;
-                _lblClaudeSwitchStatus.Text = "请选择要切换的配置";
-            }
-            else
-            {
-                _lblClaudeSwitchStatus.Text = "请先新增 Claude Code 配置";
-            }
-        }
-
-        private List<ClaudeCodeProfile> ReadClaudeCodeProfilesFromGrid()
-        {
-            var profiles = new List<ClaudeCodeProfile>();
-            if (_dgvClaudeProfiles == null)
-            {
-                return profiles;
-            }
-
-            foreach (DataGridViewRow row in _dgvClaudeProfiles.Rows)
-            {
-                if (row.IsNewRow)
-                {
-                    continue;
-                }
-
-                var name = row.Cells[0].Value?.ToString()?.Trim() ?? string.Empty;
-                if (string.IsNullOrWhiteSpace(name))
-                {
-                    continue;
-                }
-
-                profiles.Add(new ClaudeCodeProfile
-                {
-                    Name = name,
-                    BaseUrl = row.Cells[1].Value?.ToString() ?? string.Empty,
-                    ApiKey = row.Cells[2].Value?.ToString() ?? string.Empty,
-                    AuthToken = row.Cells[3].Value?.ToString() ?? string.Empty,
-                    Model = row.Cells[4].Value?.ToString() ?? string.Empty,
-                    SmallFastModel = row.Cells[5].Value?.ToString() ?? string.Empty,
-                    Description = row.Cells[6].Value?.ToString() ?? string.Empty
-                });
-            }
-
-            return profiles;
-        }
-
-        private void BtnSaveClaudeProfiles_Click(object? sender, EventArgs e)
-        {
-            try
-            {
-                var profiles = ReadClaudeCodeProfilesFromGrid();
-                _claudeCodeSwitchService.SaveProfiles(profiles);
-                LoadClaudeCodeProfiles();
-                _lblClaudeSwitchStatus!.Text = "Claude Code 配置已保存";
-                UpdateStatus("Claude Code 配置已保存");
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"保存 Claude Code 配置失败: {ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                _logService.Error("保存 Claude Code 配置失败", "MainForm", ex);
-            }
-        }
-
-        private void BtnApplyClaudeProfile_Click(object? sender, EventArgs e)
-        {
-            if (_cmbClaudeProfiles == null || _lblClaudeSwitchStatus == null)
-            {
-                return;
-            }
-
-            try
-            {
-                var profiles = ReadClaudeCodeProfilesFromGrid();
-                _claudeCodeSwitchService.SaveProfiles(profiles);
-
-                var profileName = _cmbClaudeProfiles.SelectedItem?.ToString();
-                if (string.IsNullOrWhiteSpace(profileName))
-                {
-                    MessageBox.Show("请先选择要切换的 Claude Code 配置", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    return;
-                }
-
-                var result = _claudeCodeSwitchService.ApplyProfile(profileName);
-                if (result.Success)
-                {
-                    LoadClaudeCodeProfiles();
-                    _lblClaudeSwitchStatus.Text = result.Message;
-                    MessageBox.Show(result.Message, "成功", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                    UpdateStatus($"Claude Code 已切换到: {profileName}");
-                }
-                else
-                {
-                    MessageBox.Show($"切换失败: {result.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                }
-            }
-            catch (Exception ex)
-            {
-                MessageBox.Show($"切换 Claude Code 配置失败: {ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                _logService.Error("切换 Claude Code 配置失败", "MainForm", ex);
             }
         }
 
@@ -1263,6 +1249,263 @@ namespace AIMax.Forms
             dialog.ShowDialog(this);
             LoadModelProfiles();
             UpdateStatus($"模型测试完成: {profile.DisplayName}");
+        }
+
+        #endregion
+
+        #region Skill管理
+
+        private void InitializeSkillManagementPage()
+        {
+            var tabPageSkillManagement = new TabPage
+            {
+                Name = "tabPageSkillManagement",
+                Text = "Skill管理",
+                UseVisualStyleBackColor = true
+            };
+
+            var lblHint = new Label
+            {
+                Location = new Point(12, 12),
+                Size = new Size(868, 34),
+                Text = "从 GitHub 在线搜索热门 Skill 仓库，并下载安装到本机 Skills 目录。默认按 Star 数排序，安装前请确认仓库来源可信。"
+            };
+
+            var lblKeyword = new Label
+            {
+                Location = new Point(12, 56),
+                Size = new Size(70, 24),
+                Text = "关键词:"
+            };
+
+            _txtSkillSearchKeyword = new TextBox
+            {
+                Location = new Point(82, 53),
+                Name = "txtSkillSearchKeyword",
+                Size = new Size(360, 26),
+                Text = "ai agent skill"
+            };
+
+            _btnSearchSkills = new Button
+            {
+                Location = new Point(452, 52),
+                Name = "btnSearchSkills",
+                Size = new Size(88, 28),
+                Text = "在线搜索",
+                UseVisualStyleBackColor = true
+            };
+            _btnSearchSkills.Click += BtnSearchSkills_Click;
+
+            _btnInstallSkill = new Button
+            {
+                Location = new Point(548, 52),
+                Name = "btnInstallSkill",
+                Size = new Size(88, 28),
+                Text = "安装",
+                UseVisualStyleBackColor = true
+            };
+            _btnInstallSkill.Click += BtnInstallSkill_Click;
+
+            var btnOpenSkillHome = new Button
+            {
+                Location = new Point(644, 52),
+                Name = "btnOpenSkillHome",
+                Size = new Size(100, 28),
+                Text = "打开仓库",
+                UseVisualStyleBackColor = true
+            };
+            btnOpenSkillHome.Click += BtnOpenSkillHome_Click;
+
+            var btnOpenInstallFolder = new Button
+            {
+                Location = new Point(752, 52),
+                Name = "btnOpenSkillFolder",
+                Size = new Size(112, 28),
+                Text = "打开安装目录",
+                UseVisualStyleBackColor = true
+            };
+            btnOpenInstallFolder.Click += (_, _) => OpenPath(_skillInstallService.GetInstallDirectory());
+
+            _listViewSkillResults = new ListView
+            {
+                Location = new Point(12, 92),
+                Name = "listViewSkillResults",
+                Size = new Size(868, 340),
+                View = View.Details,
+                FullRowSelect = true,
+                GridLines = true,
+                HideSelection = false,
+                MultiSelect = false
+            };
+            _listViewSkillResults.Columns.AddRange(new ColumnHeader[]
+            {
+                new ColumnHeader { Text = "仓库", Width = 220 },
+                new ColumnHeader { Text = "Stars", Width = 80 },
+                new ColumnHeader { Text = "更新时间", Width = 130 },
+                new ColumnHeader { Text = "说明", Width = 420 }
+            });
+            _listViewSkillResults.DoubleClick += BtnOpenSkillHome_Click;
+
+            _lblSkillStatus = new Label
+            {
+                Location = new Point(12, 448),
+                Name = "lblSkillStatus",
+                Size = new Size(868, 38),
+                Text = $"安装目录: {_skillInstallService.GetInstallDirectory()}"
+            };
+
+            tabPageSkillManagement.Controls.Add(lblHint);
+            tabPageSkillManagement.Controls.Add(lblKeyword);
+            tabPageSkillManagement.Controls.Add(_txtSkillSearchKeyword);
+            tabPageSkillManagement.Controls.Add(_btnSearchSkills);
+            tabPageSkillManagement.Controls.Add(_btnInstallSkill);
+            tabPageSkillManagement.Controls.Add(btnOpenSkillHome);
+            tabPageSkillManagement.Controls.Add(btnOpenInstallFolder);
+            tabPageSkillManagement.Controls.Add(_listViewSkillResults);
+            tabPageSkillManagement.Controls.Add(_lblSkillStatus);
+            tabControl.Controls.Add(tabPageSkillManagement);
+        }
+
+        private async void BtnSearchSkills_Click(object? sender, EventArgs e)
+        {
+            if (_txtSkillSearchKeyword == null || _listViewSkillResults == null || _lblSkillStatus == null)
+            {
+                return;
+            }
+
+            SetSkillButtonsEnabled(false);
+            _lblSkillStatus.Text = "正在从 GitHub 搜索 Skill...";
+
+            try
+            {
+                var results = await _skillInstallService.SearchSkillsAsync(_txtSkillSearchKeyword.Text);
+                _listViewSkillResults.Items.Clear();
+
+                foreach (var result in results)
+                {
+                    var item = new ListViewItem(result.FullName);
+                    item.SubItems.Add(result.Stars.ToString());
+                    item.SubItems.Add(result.UpdatedAt == default ? string.Empty : result.UpdatedAt.ToString("yyyy-MM-dd"));
+                    item.SubItems.Add(result.Description);
+                    item.Tag = result;
+                    _listViewSkillResults.Items.Add(item);
+                }
+
+                _lblSkillStatus.Text = results.Count == 0
+                    ? "未找到匹配的 Skill 仓库，请换一个关键词。"
+                    : $"找到 {results.Count} 个候选 Skill。请选择可信仓库后安装。";
+                UpdateStatus("Skill 搜索完成");
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"搜索 Skill 失败: {ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                _logService.Error("搜索 Skill 失败", "MainForm", ex);
+                _lblSkillStatus.Text = "搜索失败，请检查网络或稍后重试。";
+            }
+            finally
+            {
+                SetSkillButtonsEnabled(true);
+            }
+        }
+
+        private async void BtnInstallSkill_Click(object? sender, EventArgs e)
+        {
+            var skill = GetSelectedSkillSearchResult();
+            if (skill == null || _lblSkillStatus == null)
+            {
+                return;
+            }
+
+            var confirm = MessageBox.Show(
+                $"即将从 GitHub 下载并安装 Skill：\n\n{skill.FullName}\n\n请确认该仓库来源可信。是否继续？",
+                "确认安装",
+                MessageBoxButtons.YesNo,
+                MessageBoxIcon.Question);
+            if (confirm != DialogResult.Yes)
+            {
+                return;
+            }
+
+            SetSkillButtonsEnabled(false);
+            _lblSkillStatus.Text = $"正在安装 {skill.FullName}...";
+
+            try
+            {
+                var result = await _skillInstallService.InstallSkillAsync(skill);
+                _lblSkillStatus.Text = result.Message;
+                if (result.Success)
+                {
+                    MessageBox.Show(result.Message, "安装完成", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                    UpdateStatus($"Skill 已安装: {skill.FullName}");
+                }
+                else
+                {
+                    MessageBox.Show($"安装失败: {result.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+            finally
+            {
+                SetSkillButtonsEnabled(true);
+            }
+        }
+
+        private void BtnOpenSkillHome_Click(object? sender, EventArgs e)
+        {
+            var skill = GetSelectedSkillSearchResult(showMessage: false);
+            if (skill == null || string.IsNullOrWhiteSpace(skill.HtmlUrl))
+            {
+                MessageBox.Show("请先选择一个 Skill 仓库", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            OpenPath(skill.HtmlUrl);
+        }
+
+        private SkillSearchResult? GetSelectedSkillSearchResult(bool showMessage = true)
+        {
+            if (_listViewSkillResults == null || _listViewSkillResults.SelectedItems.Count == 0)
+            {
+                if (showMessage)
+                {
+                    MessageBox.Show("请先选择一个 Skill 仓库", "提示", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+
+                return null;
+            }
+
+            return _listViewSkillResults.SelectedItems[0].Tag as SkillSearchResult;
+        }
+
+        private void SetSkillButtonsEnabled(bool enabled)
+        {
+            if (_btnSearchSkills != null)
+            {
+                _btnSearchSkills.Enabled = enabled;
+            }
+
+            if (_btnInstallSkill != null)
+            {
+                _btnInstallSkill.Enabled = enabled;
+            }
+        }
+
+        private static void OpenPath(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path))
+            {
+                return;
+            }
+
+            if (!path.StartsWith("http", StringComparison.OrdinalIgnoreCase))
+            {
+                System.IO.Directory.CreateDirectory(path);
+            }
+
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo
+            {
+                FileName = path,
+                UseShellExecute = true
+            });
         }
 
         #endregion
