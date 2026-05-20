@@ -228,50 +228,19 @@ namespace AIMax.Forms
 
         private void ConfigureSkillManagementLayout()
         {
-            if (_listViewSkillResults == null || _lblSkillStatus == null || _txtSkillSearchKeyword == null)
+            if (_listViewSkillResults == null)
             {
                 return;
             }
 
-            var page = _listViewSkillResults.Parent;
-            if (page == null)
+            if (_listViewSkillResults.Columns.Count >= 4)
             {
-                return;
+                var availableWidth = Math.Max(320, _listViewSkillResults.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - 8);
+                _listViewSkillResults.Columns[0].Width = 220;
+                _listViewSkillResults.Columns[1].Width = 80;
+                _listViewSkillResults.Columns[2].Width = 130;
+                _listViewSkillResults.Columns[3].Width = Math.Max(260, availableWidth - 450);
             }
-
-            var width = ContentWidth(page);
-            var height = ContentHeight(page);
-            foreach (var label in page.Controls.OfType<Label>())
-            {
-                if (label == _lblSkillStatus)
-                {
-                    continue;
-                }
-
-                if (label.Text.StartsWith("从 GitHub", StringComparison.OrdinalIgnoreCase))
-                {
-                    label.Location = new Point(16, 14);
-                    label.Size = new Size(width, 34);
-                }
-            }
-
-            _txtSkillSearchKeyword.Location = new Point(86, 58);
-            _txtSkillSearchKeyword.Size = new Size(Math.Min(440, Math.Max(260, width - 540)), 26);
-
-            var nextX = _txtSkillSearchKeyword.Right + 10;
-            foreach (var button in page.Controls.OfType<Button>().OrderBy(button => button.Left))
-            {
-                button.Location = new Point(nextX, 56);
-                button.Height = 28;
-                nextX = button.Right + 8;
-            }
-
-            _listViewSkillResults.Location = new Point(16, 98);
-            _listViewSkillResults.Size = new Size(width, Math.Max(280, height - 150));
-            _listViewSkillResults.Columns[3].Width = Math.Max(420, width - 450);
-
-            _lblSkillStatus.Location = new Point(16, page.ClientSize.Height - 48);
-            _lblSkillStatus.Size = new Size(width, 36);
         }
 
         #region 工具管理
@@ -1261,36 +1230,76 @@ namespace AIMax.Forms
             {
                 Name = "tabPageSkillManagement",
                 Text = "Skill管理",
-                UseVisualStyleBackColor = true
+                UseVisualStyleBackColor = true,
+                Padding = new Padding(12),
+                AutoScroll = true
             };
+
+            var mainLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 1,
+                RowCount = 5,
+                Padding = new Padding(0),
+                AutoSize = false,
+                Margin = new Padding(0)
+            };
+            mainLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            mainLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
             var lblHint = new Label
             {
-                Location = new Point(12, 12),
-                Size = new Size(868, 34),
+                Dock = DockStyle.Fill,
+                AutoSize = false,
+                AutoEllipsis = true,
+                TextAlign = ContentAlignment.MiddleLeft,
+                MinimumSize = new Size(0, 34),
+                Padding = new Padding(0, 0, 0, 4),
+                Margin = new Padding(0, 0, 0, 8),
                 Text = "从 GitHub 在线搜索热门 Skill 仓库，并下载安装到本机 Skills 目录。默认按 Star 数排序，安装前请确认仓库来源可信。"
             };
 
+            var searchLayout = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                ColumnCount = 5,
+                RowCount = 1,
+                Margin = new Padding(0, 0, 0, 6),
+                Padding = new Padding(0),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink
+            };
+            searchLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            searchLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            searchLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            searchLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            searchLayout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
             var lblKeyword = new Label
             {
-                Location = new Point(12, 56),
-                Size = new Size(70, 24),
+                AutoSize = true,
+                Anchor = AnchorStyles.Left,
+                Margin = new Padding(0, 7, 8, 0),
                 Text = "关键词:"
             };
 
             _txtSkillSearchKeyword = new TextBox
             {
-                Location = new Point(82, 53),
+                Dock = DockStyle.Fill,
                 Name = "txtSkillSearchKeyword",
-                Size = new Size(360, 26),
+                Margin = new Padding(0, 5, 8, 0),
                 Text = "ai agent skill"
             };
 
             _btnSearchSkills = new Button
             {
-                Location = new Point(452, 52),
                 Name = "btnSearchSkills",
                 Size = new Size(88, 28),
+                Margin = new Padding(0, 4, 8, 0),
                 Text = "在线搜索",
                 UseVisualStyleBackColor = true
             };
@@ -1298,19 +1307,35 @@ namespace AIMax.Forms
 
             _btnInstallSkill = new Button
             {
-                Location = new Point(548, 52),
                 Name = "btnInstallSkill",
                 Size = new Size(88, 28),
+                Margin = new Padding(0, 4, 8, 0),
                 Text = "安装",
                 UseVisualStyleBackColor = true
             };
             _btnInstallSkill.Click += BtnInstallSkill_Click;
 
+            searchLayout.Controls.Add(lblKeyword, 0, 0);
+            searchLayout.Controls.Add(_txtSkillSearchKeyword, 1, 0);
+            searchLayout.Controls.Add(_btnSearchSkills, 2, 0);
+            searchLayout.Controls.Add(_btnInstallSkill, 3, 0);
+
+            var actionPanel = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Fill,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Margin = new Padding(0, 0, 0, 6),
+                Padding = new Padding(0),
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink
+            };
+
             var btnOpenSkillHome = new Button
             {
-                Location = new Point(644, 52),
                 Name = "btnOpenSkillHome",
                 Size = new Size(100, 28),
+                Margin = new Padding(0, 0, 8, 0),
                 Text = "打开仓库",
                 UseVisualStyleBackColor = true
             };
@@ -1318,24 +1343,27 @@ namespace AIMax.Forms
 
             var btnOpenInstallFolder = new Button
             {
-                Location = new Point(752, 52),
                 Name = "btnOpenSkillFolder",
                 Size = new Size(112, 28),
+                Margin = new Padding(0),
                 Text = "打开安装目录",
                 UseVisualStyleBackColor = true
             };
             btnOpenInstallFolder.Click += (_, _) => OpenPath(_skillInstallService.GetInstallDirectory());
 
+            actionPanel.Controls.Add(btnOpenSkillHome);
+            actionPanel.Controls.Add(btnOpenInstallFolder);
+
             _listViewSkillResults = new ListView
             {
-                Location = new Point(12, 92),
+                Dock = DockStyle.Fill,
                 Name = "listViewSkillResults",
-                Size = new Size(868, 340),
                 View = View.Details,
                 FullRowSelect = true,
                 GridLines = true,
                 HideSelection = false,
-                MultiSelect = false
+                MultiSelect = false,
+                Margin = new Padding(0, 0, 0, 0)
             };
             _listViewSkillResults.Columns.AddRange(new ColumnHeader[]
             {
@@ -1345,26 +1373,31 @@ namespace AIMax.Forms
                 new ColumnHeader { Text = "说明", Width = 420 }
             });
             _listViewSkillResults.DoubleClick += BtnOpenSkillHome_Click;
+            _listViewSkillResults.Resize += (_, _) => ConfigureSkillManagementLayout();
 
             _lblSkillStatus = new Label
             {
-                Location = new Point(12, 448),
+                Dock = DockStyle.Fill,
                 Name = "lblSkillStatus",
-                Size = new Size(868, 38),
+                AutoSize = false,
+                AutoEllipsis = true,
+                TextAlign = ContentAlignment.MiddleLeft,
+                MinimumSize = new Size(0, 36),
+                Margin = new Padding(0, 8, 0, 0),
                 Text = $"安装目录: {_skillInstallService.GetInstallDirectory()}"
             };
 
-            tabPageSkillManagement.Controls.Add(lblHint);
-            tabPageSkillManagement.Controls.Add(lblKeyword);
-            tabPageSkillManagement.Controls.Add(_txtSkillSearchKeyword);
-            tabPageSkillManagement.Controls.Add(_btnSearchSkills);
-            tabPageSkillManagement.Controls.Add(_btnInstallSkill);
-            tabPageSkillManagement.Controls.Add(btnOpenSkillHome);
-            tabPageSkillManagement.Controls.Add(btnOpenInstallFolder);
-            tabPageSkillManagement.Controls.Add(_listViewSkillResults);
-            tabPageSkillManagement.Controls.Add(_lblSkillStatus);
+            mainLayout.Controls.Add(lblHint, 0, 0);
+            mainLayout.Controls.Add(searchLayout, 0, 1);
+            mainLayout.Controls.Add(actionPanel, 0, 2);
+            mainLayout.Controls.Add(_listViewSkillResults, 0, 3);
+            mainLayout.Controls.Add(_lblSkillStatus, 0, 4);
+
+            tabPageSkillManagement.Controls.Add(mainLayout);
             tabControl.Controls.Add(tabPageSkillManagement);
+            ConfigureSkillManagementLayout();
         }
+
 
         private async void BtnSearchSkills_Click(object? sender, EventArgs e)
         {
